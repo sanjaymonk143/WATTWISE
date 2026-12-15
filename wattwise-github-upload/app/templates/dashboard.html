@@ -1,0 +1,312 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — WattWise{% endblock %}
+{% block page_title %}Energy Dashboard{% endblock %}
+{% block page_subtitle %}{{ data.month_label }} · Tariff: {{ data.kpis.bill_breakdown.tariff_name }} ({{ data.symbol }}{{ "%.4f"|format(data.kpis.bill_breakdown.rate_per_kwh) }}/kWh){% endblock %}
+
+{% block topbar_actions %}
+  <form method="GET" action="{{ url_for('dashboard.index') }}" style="display:flex; align-items:center; gap:0.5rem;">
+    <input type="month" name="month" id="dashboardMonthPicker" value="{{ data.selected_month }}" class="form-control" style="padding:0.45rem 0.7rem; width:auto;" onchange="this.form.submit()">
+  </form>
+  <button type="button" class="btn btn-primary btn-sm" onclick="openModal('quickLogModal')">+ Log Usage</button>
+{% endblock %}
+
+{% block content %}
+<!-- KPI Row -->
+<section class="kpi-grid">
+  <div class="glass-card kpi-card kpi-cyan">
+    <div class="kpi-top">
+      <span class="kpi-label">Monthly Consumption</span>
+      <span class="kpi-icon text-cyan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      </span>
+    </div>
+    <div class="kpi-value" id="kpiTotalKwh">{{ "%.2f"|format(data.kpis.total_kwh) }} <span class="small text-muted">kWh</span></div>
+    <div class="kpi-sub">
+      {% if data.kpis.kwh_delta_pct <= 0 %}
+        <span class="badge badge-green">▼ {{ "%.1f"|format(data.kpis.kwh_delta_pct|abs) }}%</span>
+      {% else %}
+        <span class="badge badge-rose">▲ {{ "%.1f"|format(data.kpis.kwh_delta_pct) }}%</span>
+      {% endif %}
+      <span>vs {{ data.prev_month_label }} ({{ "%.1f"|format(data.kpis.prev_kwh) }} kWh)</span>
+    </div>
+  </div>
+
+  <div class="glass-card kpi-card kpi-green">
+    <div class="kpi-top">
+      <span class="kpi-label">Estimated Monthly Bill</span>
+      <span class="kpi-icon text-green">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+      </span>
+    </div>
+    <div class="kpi-value text-green" id="kpiEstBill">{{ data.symbol }}{{ "%.2f"|format(data.kpis.estimated_bill) }}</div>
+    <div class="kpi-sub">
+      <span>Energy {{ data.symbol }}{{ "%.2f"|format(data.kpis.bill_breakdown.energy_charge) }}</span>
+      <span>· Fixed {{ data.symbol }}{{ "%.2f"|format(data.kpis.bill_breakdown.fixed_charge) }}</span>
+      <span>· Tax {{ data.kpis.bill_breakdown.tax_percent }}%</span>
+    </div>
+  </div>
+
+  <div class="glass-card kpi-card kpi-blue">
+    <div class="kpi-top">
+      <span class="kpi-label">Home Appliances</span>
+      <span class="kpi-icon text-blue">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4m-5 4h10a2 2 0 0 1 2 2v5a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5v-5a2 2 0 0 1 2-2z"/></svg>
+      </span>
+    </div>
+    <div class="kpi-value">{{ data.kpis.active_appliances }} <span class="small text-muted">/ {{ data.kpis.total_appliances }}</span></div>
+    <div class="kpi-sub">
+      <span class="badge badge-blue mono">{{ "%.2f"|format(data.kpis.connected_kw) }} kW</span>
+      <span>active rated load</span>
+    </div>
+  </div>
+
+  <div class="glass-card kpi-card kpi-amber">
+    <div class="kpi-top">
+      <span class="kpi-label">Daily Avg & Peak</span>
+      <span class="kpi-icon text-amber">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      </span>
+    </div>
+    <div class="kpi-value">{{ "%.2f"|format(data.kpis.daily_avg_kwh) }} <span class="small text-muted">kWh/d</span></div>
+    <div class="kpi-sub">
+      <span class="badge badge-amber">Peak {{ data.kpis.peak_day_kwh }} kWh</span>
+      <span>on {{ data.kpis.peak_day_label }}</span>
+    </div>
+  </div>
+</section>
+
+<!-- Monthly Budget Progress Strip -->
+<section class="glass-card card-pad" style="margin-bottom:1.25rem;">
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; margin-bottom:0.65rem;">
+    <div>
+      <span class="small fw-600">Monthly kWh Budget Progress</span>
+      <span class="xs text-muted" style="margin-left:0.5rem;">Target: {{ "%.0f"|format(data.kpis.budget_kwh) }} kWh</span>
+    </div>
+    <div class="mono small">
+      <span class="{% if data.kpis.budget_pct > 100 %}text-rose{% elif data.kpis.budget_pct > 85 %}text-amber{% else %}text-cyan{% endif %} fw-700">
+        {{ "%.1f"|format(data.kpis.budget_pct) }}%
+      </span>
+      <span class="text-muted">({{ "%.1f"|format(data.kpis.total_kwh) }} / {{ "%.0f"|format(data.kpis.budget_kwh) }} kWh)</span>
+    </div>
+  </div>
+  <div class="progress-track">
+    <div class="progress-fill {% if data.kpis.budget_pct > 95 %}warn{% endif %}" style="width: {{ [data.kpis.budget_pct, 100]|min }}%;"></div>
+  </div>
+</section>
+
+<!-- Primary Charts Row -->
+<section class="charts-row-main">
+  <div class="glass-card card-pad">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Daily Electricity Consumption</h2>
+        <div class="xs text-muted">{{ data.month_label }} daily kWh trend vs. daily budget pace</div>
+      </div>
+      <div class="chip-group">
+        <button type="button" class="chip active" id="btnDailyKwh" onclick="switchDailyMetric('kwh')">kWh</button>
+        <button type="button" class="chip" id="btnDailyCost" onclick="switchDailyMetric('cost')">Cost ({{ data.symbol }})</button>
+      </div>
+    </div>
+    <div class="chart-box">
+      <canvas id="dailyLineChart"></canvas>
+    </div>
+  </div>
+
+  <div class="glass-card card-pad">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Appliance-wise Consumption</h2>
+        <div class="xs text-muted">Share of {{ data.month_label }} total energy</div>
+      </div>
+      <div class="chip-group">
+        <button type="button" class="chip active" id="btnAppDoughnut" onclick="switchApplianceChart('doughnut')">Share</button>
+        <button type="button" class="chip" id="btnAppBar" onclick="switchApplianceChart('bar')">Ranked</button>
+      </div>
+    </div>
+    <div class="chart-box">
+      <canvas id="applianceChart"></canvas>
+    </div>
+  </div>
+</section>
+
+<!-- Secondary Charts + Top Consumers & Recent Logs -->
+<section class="charts-row-secondary">
+  <div class="glass-card card-pad">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">6-Month Comparison</h2>
+        <div class="xs text-muted">Monthly kWh consumption & bill progression</div>
+      </div>
+      <a href="{{ url_for('reports.index', month=data.selected_month) }}" class="btn btn-ghost btn-sm">Full Report →</a>
+    </div>
+    <div class="chart-box-sm">
+      <canvas id="monthlyBarChart"></canvas>
+    </div>
+  </div>
+
+  <div class="glass-card card-pad">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Top Energy Consumers</h2>
+        <div class="xs text-muted">Highest impact appliances in {{ data.month_label }}</div>
+      </div>
+      <a href="{{ url_for('appliances.index') }}" class="btn btn-ghost btn-sm">Manage →</a>
+    </div>
+
+    {% if data.top_appliances %}
+      <div style="display:grid; gap:0.85rem;">
+        {% for item in data.top_appliances %}
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.28rem;">
+              <div>
+                <span class="small fw-600">{{ item.name }}</span>
+                <span class="xs text-muted"> · {{ item.category }}</span>
+              </div>
+              <div class="mono xs">
+                <span class="text-cyan fw-600">{{ "%.1f"|format(item.kwh) }} kWh</span>
+                <span class="text-muted">({{ data.symbol }}{{ "%.2f"|format(item.cost) }} · {{ item.share_pct }}%)</span>
+              </div>
+            </div>
+            <div class="progress-track" style="height:7px;">
+              <div class="progress-fill" style="width: {{ [item.share_pct * 1.4, 100]|min }}%;"></div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div style="padding:2rem 0; text-align:center;" class="text-muted small">
+        No usage logged for {{ data.month_label }} yet. Use <strong>+ Log Usage</strong> to record your first entry.
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+<!-- Recent Usage Logs Table -->
+<section class="glass-card card-pad">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Recent Usage Logs</h2>
+      <div class="xs text-muted">Latest appliance runtime recordings</div>
+    </div>
+    <a href="{{ url_for('usage.index') }}" class="btn btn-secondary btn-sm">View All Records</a>
+  </div>
+
+  {% if data.recent_records %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Appliance</th>
+            <th>Category</th>
+            <th>Runtime</th>
+            <th>Power</th>
+            <th>kWh</th>
+            <th>Est. Cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in data.recent_records %}
+            <tr>
+              <td class="mono small">{{ r.usage_date.strftime('%Y-%m-%d') }}</td>
+              <td class="fw-600">{{ r.appliance_name }}</td>
+              <td><span class="badge badge-blue">{{ r.category }}</span></td>
+              <td class="mono">{{ "%.2f"|format(r.hours_used) }} hrs × {{ r.quantity_used }}</td>
+              <td class="mono text-secondary">{{ r.wattage_snapshot }} W</td>
+              <td class="mono text-cyan fw-600">{{ "%.2f"|format(r.kwh_consumed) }} kWh</td>
+              <td class="mono text-green">{{ data.symbol }}{{ "%.2f"|format(r.estimated_cost) }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div style="padding:2rem; text-align:center;" class="text-secondary small">
+      No usage logs yet. Click <strong>+ Log Usage</strong> to get started.
+    </div>
+  {% endif %}
+</section>
+
+<!-- Quick Log Usage Modal -->
+<div class="modal-overlay" id="quickLogModal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 style="margin:0;">Quick Log Appliance Usage</h3>
+      <button type="button" class="modal-close" onclick="closeModal('quickLogModal')">✕</button>
+    </div>
+
+    {% if data.appliances_list %}
+      <form action="{{ url_for('usage.add') }}" method="POST" class="form-grid">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ url_for('dashboard.index', month=data.selected_month) }}">
+
+        <div class="form-group">
+          <label class="form-label" for="qlAppliance">Appliance</label>
+          <select id="qlAppliance" name="appliance_id" class="form-select" required onchange="updateQuickCalc()">
+            {% for a in data.appliances_list %}
+              <option value="{{ a.id }}"
+                      data-watts="{{ a.wattage }}"
+                      data-qty="{{ a.quantity }}"
+                      data-hours="{{ a.default_hours_per_day }}">
+                {{ a.name }} ({{ a.wattage }}W × {{ a.quantity }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label" for="qlDate">Usage Date</label>
+            <input type="date" id="qlDate" name="usage_date" class="form-control" value="{{ data.today_iso }}" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="qlHours">Hours Used (0–24)</label>
+            <input type="number" id="qlHours" name="hours_used" class="form-control" step="0.1" min="0.1" max="24" value="2.0" required oninput="updateQuickCalc()">
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label" for="qlQty">Quantity Used</label>
+            <input type="number" id="qlQty" name="quantity_used" class="form-control" min="1" max="100" value="1" required oninput="updateQuickCalc()">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="qlNotes">Notes (Optional)</label>
+            <input type="text" id="qlNotes" name="notes" class="form-control" placeholder="e.g. Evening cooling">
+          </div>
+        </div>
+
+        <div class="calc-preview">
+          <div>
+            <div class="xs text-muted">CALCULATED ENERGY</div>
+            <div class="mono fw-700 text-cyan" style="font-size:1.3rem;" id="qlPreviewKwh">0.000 kWh</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="xs text-muted">EST. ENERGY COST</div>
+            <div class="mono fw-700 text-green" style="font-size:1.3rem;" id="qlPreviewCost">{{ data.symbol }}0.00</div>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:0.75rem; margin-top:0.5rem;">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('quickLogModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Usage Record</button>
+        </div>
+      </form>
+    {% else %}
+      <p class="text-secondary small">You haven't added any active appliances yet.</p>
+      <a href="{{ url_for('appliances.index') }}" class="btn btn-primary">Add Your First Appliance</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.WATTWISE_DASHBOARD = {{ {
+    "symbol": data.symbol,
+    "ratePerKwh": data.kpis.bill_breakdown.rate_per_kwh,
+    "charts": data.charts
+  }|tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Profile — WattWise{% endblock %}
+{% block page_title %}Account Profile{% endblock %}
+{% block page_subtitle %}Manage your personal information, preferences, and security credentials{% endblock %}
+
+{% block content %}
+<!-- Account Stats Banner -->
+<section class="glass-card card-pad" style="margin-bottom:1.25rem; display:flex; align-items:center; justify-content:space-between; gap:1.5rem; flex-wrap:wrap;">
+  <div style="display:flex; align-items:center; gap:1rem;">
+    <div class="avatar-circle" style="width:58px; height:58px; font-size:1.3rem; border-radius:16px;">
+      {{ g.user.full_name[:2]|upper }}
+    </div>
+    <div>
+      <h2 style="margin:0; font-size:1.25rem;">{{ g.user.full_name }}</h2>
+      <div class="small text-secondary">{{ g.user.email }}</div>
+      <div class="xs text-muted">Member since {{ g.user.created_at.strftime('%B %d, %Y') }}</div>
+    </div>
+  </div>
+
+  <div style="display:flex; gap:1.8rem; flex-wrap:wrap;">
+    <div>
+      <div class="xs text-muted">LIFETIME TRACKED</div>
+      <div class="mono fw-700 text-cyan" style="font-size:1.25rem;">{{ "%.1f"|format(stats.lifetime_kwh) }} kWh</div>
+    </div>
+    <div>
+      <div class="xs text-muted">APPLIANCES</div>
+      <div class="mono fw-700" style="font-size:1.25rem;">{{ stats.appliance_count }}</div>
+    </div>
+    <div>
+      <div class="xs text-muted">USAGE LOGS</div>
+      <div class="mono fw-700 text-green" style="font-size:1.25rem;">{{ stats.record_count }}</div>
+    </div>
+    <div>
+      <div class="xs text-muted">TARIFF PLANS</div>
+      <div class="mono fw-700" style="font-size:1.25rem;">{{ stats.tariff_count }}</div>
+    </div>
+  </div>
+</section>
+
+<section class="split-2">
+  <!-- Profile Form -->
+  <div class="glass-card card-pad">
+    <h2 class="card-title" style="margin-bottom:1rem;">Profile Details</h2>
+    <form action="{{ url_for('profile.index') }}" method="POST" class="form-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-group">
+        <label class="form-label" for="profName">Full Name</label>
+        <input type="text" id="profName" name="full_name" class="form-control" value="{{ g.user.full_name }}" required minlength="2" maxlength="120">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="profEmail">Email Address</label>
+        <input type="email" id="profEmail" name="email" class="form-control" value="{{ g.user.email }}" required>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="profCurrency">Default Currency</label>
+          <select id="profCurrency" name="currency" class="form-select">
+            {% for code, sym in currencies.items() %}
+              <option value="{{ code }}" {% if g.user.currency == code %}selected{% endif %}>{{ code }} ({{ sym }})</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="profTz">Timezone</label>
+          <input type="text" id="profTz" name="timezone" class="form-control" value="{{ g.user.timezone }}" placeholder="UTC">
+        </div>
+      </div>
+
+      <div>
+        <button type="submit" class="btn btn-primary">Save Profile Changes</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Password Form -->
+  <div class="glass-card card-pad">
+    <h2 class="card-title" style="margin-bottom:1rem;">Security & Password</h2>
+    <form action="{{ url_for('profile.change_password') }}" method="POST" class="form-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-group">
+        <label class="form-label" for="curPw">Current Password</label>
+        <input type="password" id="curPw" name="current_password" class="form-control" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="newPw">New Password</label>
+        <input type="password" id="newPw" name="new_password" class="form-control" placeholder="Min 8 chars, include letters & numbers" minlength="8" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="confPw">Confirm New Password</label>
+        <input type="password" id="confPw" name="confirm_password" class="form-control" minlength="8" required>
+      </div>
+
+      <div>
+        <button type="submit" class="btn btn-secondary">Update Password</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

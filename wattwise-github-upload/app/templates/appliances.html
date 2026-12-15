@@ -1,0 +1,269 @@
+{% extends "base.html" %}
+{% block title %}Appliances — WattWise{% endblock %}
+{% block page_title %}Home Appliances{% endblock %}
+{% block page_subtitle %}Manage wattage profiles, standby draw, and active inventory{% endblock %}
+
+{% block topbar_actions %}
+  <button type="button" class="btn btn-primary btn-sm" onclick="openModal('addApplianceModal')">+ Add Appliance</button>
+{% endblock %}
+
+{% block content %}
+<!-- Summary Metrics -->
+<section class="kpi-grid">
+  <div class="glass-card kpi-card kpi-blue">
+    <div class="kpi-top"><span class="kpi-label">Registered Appliances</span></div>
+    <div class="kpi-value">{{ active_count }} <span class="small text-muted">/ {{ all_count }} active</span></div>
+  </div>
+  <div class="glass-card kpi-card kpi-cyan">
+    <div class="kpi-top"><span class="kpi-label">Connected Rated Load</span></div>
+    <div class="kpi-value text-cyan">{{ "%.2f"|format(total_kw) }} <span class="small text-muted">kW</span></div>
+  </div>
+  <div class="glass-card kpi-card kpi-green">
+    <div class="kpi-top"><span class="kpi-label">Projected Daily Baseline</span></div>
+    <div class="kpi-value">{{ "%.2f"|format(est_daily_kwh) }} <span class="small text-muted">kWh/day</span></div>
+  </div>
+  <div class="glass-card kpi-card kpi-amber">
+    <div class="kpi-top"><span class="kpi-label">Projected 30-Day Cost</span></div>
+    <div class="kpi-value text-green">{{ symbol }}{{ "%.2f"|format(est_monthly_bill) }}</div>
+  </div>
+</section>
+
+<!-- Search & Category Filter Bar -->
+<section class="filter-bar">
+  <div class="chip-group">
+    <a href="{{ url_for('appliances.index', category='ALL', q=search_q) }}"
+       class="chip {% if selected_category == 'ALL' %}active{% endif %}">All</a>
+    {% for cat in categories %}
+      <a href="{{ url_for('appliances.index', category=cat, q=search_q) }}"
+         class="chip {% if selected_category == cat %}active{% endif %}">{{ cat }}</a>
+    {% endfor %}
+  </div>
+
+  <form method="GET" action="{{ url_for('appliances.index') }}" style="display:flex; gap:0.5rem;">
+    <input type="hidden" name="category" value="{{ selected_category }}">
+    <input type="search" name="q" value="{{ search_q }}" class="form-control" placeholder="Search appliance or room..." style="width:230px; padding:0.48rem 0.85rem;">
+    <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
+  </form>
+</section>
+
+<!-- Appliances Grid -->
+{% if appliances %}
+  <section class="appliance-grid">
+    {% for a in appliances %}
+      <article class="glass-card glass-card-hover appliance-card {% if not a.is_active %}inactive{% endif %}">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.6rem;">
+          <div>
+            <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+              <span class="badge badge-cyan">{{ a.category }}</span>
+              <span class="xs text-muted">{{ a.room }}</span>
+            </div>
+            <h3 style="margin:0.5rem 0 0.15rem; font-size:1.05rem;">{{ a.name }}</h3>
+            <div class="xs text-muted">{{ a.efficiency_rating }} · Standby {{ a.standby_watts }}W</div>
+          </div>
+
+          <form action="{{ url_for('appliances.toggle', appliance_id=a.id) }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="badge {% if a.is_active %}badge-green{% else %}badge-rose{% endif %}" style="cursor:pointer;">
+              {{ "Active" if a.is_active else "Paused" }}
+            </button>
+          </form>
+        </div>
+
+        <div class="appliance-metrics">
+          <div>
+            <div class="xs text-muted">Power</div>
+            <div class="mono fw-700 small">{{ a.wattage }}W × {{ a.quantity }}</div>
+          </div>
+          <div>
+            <div class="xs text-muted">Default/Day</div>
+            <div class="mono fw-700 small text-cyan">{{ "%.1f"|format(a.default_hours_per_day) }} hrs</div>
+          </div>
+          <div>
+            <div class="xs text-muted">This Month</div>
+            <div class="mono fw-700 small text-green">{{ "%.1f"|format(a.month_kwh) }} kWh</div>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem;" class="text-secondary">
+          <span>Est. {{ "%.2f"|format(a.est_daily_kwh) }} kWh/day</span>
+          <span class="mono">~{{ symbol }}{{ "%.2f"|format(a.est_monthly_cost) }}/mo</span>
+        </div>
+
+        <div style="display:flex; gap:0.5rem; padding-top:0.4rem; border-top:1px solid var(--border-subtle);">
+          <a href="{{ url_for('usage.index', appliance_id=a.id) }}" class="btn btn-secondary btn-sm" style="flex:1;">Logs ({{ a.log_count }})</a>
+          <button type="button" class="btn btn-secondary btn-sm"
+                  onclick='openEditApplianceModal({{ {
+                    "id": a.id,
+                    "name": a.name,
+                    "category": a.category,
+                    "room": a.room,
+                    "wattage": a.wattage,
+                    "quantity": a.quantity,
+                    "default_hours_per_day": a.default_hours_per_day|float,
+                    "standby_watts": a.standby_watts,
+                    "efficiency_rating": a.efficiency_rating,
+                    "is_active": a.is_active
+                  }|tojson }})'>Edit</button>
+          <button type="button" class="btn btn-danger btn-sm"
+                  onclick="openDeleteApplianceModal({{ a.id }}, {{ a.name|tojson }})">Delete</button>
+        </div>
+      </article>
+    {% endfor %}
+  </section>
+{% else %}
+  <div class="glass-card card-pad" style="text-align:center; padding:3rem 1.5rem;">
+    <h3 style="margin:0 0 0.5rem;">No Appliances Found</h3>
+    <p class="text-secondary small" style="margin-bottom:1.3rem;">Add your home appliances (AC, fridge, lighting, EV charger) to track kWh accurately.</p>
+    <button type="button" class="btn btn-primary" onclick="openModal('addApplianceModal')">+ Add Your First Appliance</button>
+  </div>
+{% endif %}
+
+<!-- Add Appliance Modal -->
+<div class="modal-overlay" id="addApplianceModal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 style="margin:0;">Add New Appliance</h3>
+      <button type="button" class="modal-close" onclick="closeModal('addApplianceModal')">✕</button>
+    </div>
+    <form action="{{ url_for('appliances.add') }}" method="POST" class="form-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label class="form-label">Appliance Name</label>
+        <input type="text" name="name" class="form-control" placeholder="e.g. Bedroom Inverter AC" required minlength="2" maxlength="120">
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label">Category</label>
+          <select name="category" class="form-select">
+            {% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Room / Location</label>
+          <input type="text" name="room" class="form-control" value="Living Room" maxlength="60">
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label">Wattage (Watts)</label>
+          <input type="number" name="wattage" class="form-control" min="1" max="100000" value="1200" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Quantity</label>
+          <input type="number" name="quantity" class="form-control" min="1" max="100" value="1" required>
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label">Default Daily Hours</label>
+          <input type="number" name="default_hours_per_day" class="form-control" step="0.1" min="0" max="24" value="4.0" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Standby Watts</label>
+          <input type="number" name="standby_watts" class="form-control" min="0" max="5000" value="2">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Efficiency Rating</label>
+        <select name="efficiency_rating" class="form-select">
+          {% for eff in efficiencies %}<option value="{{ eff }}">{{ eff }}</option>{% endfor %}
+        </select>
+      </div>
+      <label class="checkbox-row">
+        <input type="checkbox" name="is_active" checked>
+        <span>Include in active home load</span>
+      </label>
+      <div style="display:flex; justify-content:flex-end; gap:0.75rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('addApplianceModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Appliance</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Appliance Modal -->
+<div class="modal-overlay" id="editApplianceModal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 style="margin:0;">Edit Appliance</h3>
+      <button type="button" class="modal-close" onclick="closeModal('editApplianceModal')">✕</button>
+    </div>
+    <form id="editApplianceForm" method="POST" class="form-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label class="form-label">Appliance Name</label>
+        <input type="text" id="editAppName" name="name" class="form-control" required minlength="2" maxlength="120">
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label">Category</label>
+          <select id="editAppCategory" name="category" class="form-select">
+            {% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Room / Location</label>
+          <input type="text" id="editAppRoom" name="room" class="form-control" maxlength="60">
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label">Wattage (Watts)</label>
+          <input type="number" id="editAppWattage" name="wattage" class="form-control" min="1" max="100000" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Quantity</label>
+          <input type="number" id="editAppQty" name="quantity" class="form-control" min="1" max="100" required>
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label">Default Daily Hours</label>
+          <input type="number" id="editAppHours" name="default_hours_per_day" class="form-control" step="0.1" min="0" max="24" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Standby Watts</label>
+          <input type="number" id="editAppStandby" name="standby_watts" class="form-control" min="0" max="5000">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Efficiency Rating</label>
+        <select id="editAppEff" name="efficiency_rating" class="form-select">
+          {% for eff in efficiencies %}<option value="{{ eff }}">{{ eff }}</option>{% endfor %}
+        </select>
+      </div>
+      <label class="checkbox-row">
+        <input type="checkbox" id="editAppActive" name="is_active">
+        <span>Active appliance</span>
+      </label>
+      <div style="display:flex; justify-content:flex-end; gap:0.75rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('editApplianceModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Update Appliance</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal-overlay" id="deleteApplianceModal">
+  <div class="modal-dialog" style="max-width:440px;">
+    <div class="modal-header">
+      <h3 style="margin:0;">Remove Appliance?</h3>
+      <button type="button" class="modal-close" onclick="closeModal('deleteApplianceModal')">✕</button>
+    </div>
+    <p class="small text-secondary">
+      Are you sure you want to delete <strong id="deleteAppName" class="text-primary"></strong>?
+      All associated usage records for this appliance will also be permanently deleted.
+    </p>
+    <form id="deleteApplianceForm" method="POST" style="display:flex; justify-content:flex-end; gap:0.75rem; margin-top:1.2rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="button" class="btn btn-secondary" onclick="closeModal('deleteApplianceModal')">Cancel</button>
+      <button type="submit" class="btn btn-danger">Delete Appliance</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/appliances.js') }}"></script>
+{% endblock %}

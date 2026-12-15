@@ -1,0 +1,55 @@
+{% extends "base_public.html" %}
+{% block title %}Create Account — WattWise{% endblock %}
+
+{% block content %}
+<div class="auth-wrapper">
+  <div class="glass-card auth-card">
+    <div style="text-align:center; margin-bottom:1.5rem;">
+      <span class="badge badge-green">FREE ACCOUNT</span>
+      <h1 style="margin:0.75rem 0 0.35rem; font-size:1.65rem;">Create Your WattWise Home</h1>
+      <p class="small text-secondary" style="margin:0;">Start tracking appliances, kWh, and monthly tariff bills.</p>
+    </div>
+
+    <form action="{{ url_for('auth.register') }}" method="POST" class="form-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-group">
+        <label class="form-label" for="full_name">Full Name</label>
+        <input type="text" id="full_name" name="full_name" class="form-control" value="{{ form.full_name }}" placeholder="e.g. Jordan Taylor" minlength="2" maxlength="120" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="email">Email Address</label>
+        <input type="email" id="email" name="email" class="form-control" value="{{ form.email }}" placeholder="jordan@example.com" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="currency">Billing Currency</label>
+        <select id="currency" name="currency" class="form-select">
+          {% for code, sym in currencies.items() %}
+            <option value="{{ code }}" {% if form.currency == code %}selected{% endif %}>{{ code }} ({{ sym }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <input type="password" id="password" name="password" class="form-control" placeholder="Min 8 chars + number" minlength="8" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="confirm_password">Confirm Password</label>
+          <input type="password" id="confirm_password" name="confirm_password" class="form-control" placeholder="Repeat password" minlength="8" required>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block">Create Account</button>
+    </form>
+
+    <p class="small text-secondary" style="text-align:center; margin:1.3rem 0 0;">
+      Already have an account?
+      <a href="{{ url_for('auth.login') }}" class="text-cyan fw-600">Sign in here</a>
+    </p>
+  </div>
+</div>
+{% endblock %}

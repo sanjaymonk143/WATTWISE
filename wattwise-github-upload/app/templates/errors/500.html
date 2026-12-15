@@ -1,0 +1,12 @@
+{% extends "base_public.html" %}
+{% block title %}500 Server Error — WattWise{% endblock %}
+{% block content %}
+<div class="auth-wrapper">
+  <div class="glass-card auth-card" style="text-align:center;">
+    <span class="badge badge-rose">Error 500</span>
+    <h1 style="margin:1rem 0 0.6rem;">Unexpected Grid Fault</h1>
+    <p class="text-secondary">Something went wrong on the server. Please verify your PostgreSQL connection and try again.</p>
+    <a href="{{ url_for('main.landing') }}" class="btn btn-primary" style="margin-top:1rem;">Return Home</a>
+  </div>
+</div>
+{% endblock %}

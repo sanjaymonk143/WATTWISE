@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}Monthly Reports — WattWise{% endblock %}
+{% block page_title %}Monthly Energy & Bill Report{% endblock %}
+{% block page_subtitle %}{{ report.month_label }} · {{ report.bill.tariff_name }}{% endblock %}
+
+{% block topbar_actions %}
+  <form method="GET" action="{{ url_for('reports.index') }}" class="no-print" style="display:flex; align-items:center; gap:0.5rem;">
+    <input type="month" name="month" value="{{ report.selected_month }}" class="form-control" style="padding:0.45rem 0.7rem; width:auto;" onchange="this.form.submit()">
+  </form>
+  <button type="button" class="btn btn-secondary btn-sm no-print" onclick="window.print()">Print Report</button>
+  <a href="{{ url_for('reports.export_csv', month=report.selected_month) }}" class="btn btn-primary btn-sm no-print">Export CSV</a>
+{% endblock %}
+
+{% block content %}
+<!-- KPI Overview -->
+<section class="kpi-grid">
+  <div class="glass-card kpi-card kpi-cyan">
+    <div class="kpi-top"><span class="kpi-label">Total Monthly kWh</span></div>
+    <div class="kpi-value text-cyan">{{ "%.2f"|format(report.total_kwh) }} <span class="small text-muted">kWh</span></div>
+    <div class="kpi-sub">
+      {% if report.kwh_diff <= 0 %}
+        <span class="badge badge-green">{{ "%.1f"|format(report.kwh_diff) }} kWh vs {{ report.prev_month_label }}</span>
+      {% else %}
+        <span class="badge badge-rose">+{{ "%.1f"|format(report.kwh_diff) }} kWh vs {{ report.prev_month_label }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="glass-card kpi-card kpi-green">
+    <div class="kpi-top"><span class="kpi-label">Estimated Total Bill</span></div>
+    <div class="kpi-value text-green">{{ report.symbol }}{{ "%.2f"|format(report.bill.total_bill) }}</div>
+    <div class="kpi-sub">Prev cycle: {{ report.symbol }}{{ "%.2f"|format(report.prev_bill.total_bill) }}</div>
+  </div>
+
+  <div class="glass-card kpi-card kpi-blue">
+    <div class="kpi-top"><span class="kpi-label">Daily Average</span></div>
+    <div class="kpi-value">{{ "%.2f"|format(report.avg_daily_kwh) }} <span class="small text-muted">kWh/d</span></div>
+    <div class="kpi-sub">{{ report.symbol }}{{ "%.2f"|format(report.avg_daily_cost) }}/day across {{ report.active_days }} active days</div>
+  </div>
+
+  <div class="glass-card kpi-card kpi-amber">
+    <div class="kpi-top"><span class="kpi-label">Est. Carbon Footprint</span></div>
+    <div class="kpi-value">{{ "%.1f"|format(report.co2_kg) }} <span class="small text-muted">kg CO₂</span></div>
+    <div class="kpi-sub">{{ report.total_logs }} logs · {{ "%.1f"|format(report.total_hours) }} runtime hrs</div>
+  </div>
+</section>
+
+<!-- Bill Breakdown + Category Doughnut -->
+<section class="split-2" style="margin-bottom:1.25rem;">
+  <div class="glass-card card-pad">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Itemized Bill Estimation</h2>
+        <div class="xs text-muted">Calculated using {{ report.bill.tariff_name }}</div>
+      </div>
+      <a href="{{ url_for('settings.index') }}" class="btn btn-ghost btn-sm no-print">Configure Tariff →</a>
+    </div>
+
+    <div style="display:grid; gap:0.75rem;">
+      <div style="display:flex; justify-content:space-between; padding-bottom:0.65rem; border-bottom:1px solid var(--border-subtle);">
+        <span class="text-secondary">Energy Charge ({{ "%.2f"|format(report.total_kwh) }} kWh × {{ report.symbol }}{{ "%.4f"|format(report.bill.rate_per_kwh) }})</span>
+        <span class="mono fw-600">{{ report.symbol }}{{ "%.2f"|format(report.bill.energy_charge) }}</span>
+      </div>
+      <div style="display:flex; justify-content:space-between; padding-bottom:0.65rem; border-bottom:1px solid var(--border-subtle);">
+        <span class="text-secondary">Fixed Monthly Supply Charge</span>
+        <span class="mono fw-600">{{ report.symbol }}{{ "%.2f"|format(report.bill.fixed_charge) }}</span>
+      </div>
+      <div style="display:flex; justify-content:space-between; padding-bottom:0.65rem; border-bottom:1px solid var(--border-subtle);">
+        <span class="text-secondary">Utility Tax & Surcharge ({{ report.bill.tax_percent }}%)</span>
+        <span class="mono fw-600">{{ report.symbol }}{{ "%.2f"|format(report.bill.tax_amount) }}</span>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; padding-top:0.25rem;">
+        <span class="fw-700">Estimated Total Payable</span>
+        <span class="mono fw-700 text-green" style="font-size:1.5rem;">{{ report.symbol }}{{ "%.2f"|format(report.bill.total_bill) }}</span>
+      </div>
+    </div>
+
+    <!-- Budget vs Actual -->
+    <div style="margin-top:1.4rem; display:grid; gap:0.85rem; padding-top:1rem; border-top:1px solid var(--border-subtle);">
+      <div>
+        <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:0.3rem;">
+          <span>kWh Budget ({{ "%.1f"|format(report.total_kwh) }} / {{ "%.0f"|format(report.budget_kwh) }} kWh)</span>
+          <span class="mono fw-600">{{ report.budget_kwh_pct }}%</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill {% if report.budget_kwh_pct > 100 %}warn{% endif %}" style="width:{{ [report.budget_kwh_pct, 100]|min }}%;"></div></div>
+      </div>
+
+      <div>
+        <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:0.3rem;">
+          <span>Bill Budget ({{ report.symbol }}{{ "%.2f"|format(report.bill.total_bill) }} / {{ report.symbol }}{{ "%.0f"|format(report.budget_amount) }})</span>
+          <span class="mono fw-600">{{ report.budget_amt_pct }}%</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill {% if report.budget_amt_pct > 100 %}warn{% endif %}" style="width:{{ [report.budget_amt_pct, 100]|min }}%;"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="glass-card card-pad">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Consumption by Category</h2>
+        <div class="xs text-muted">Peak Day: {{ report.peak_day.date ~ " (" ~ report.peak_day.kwh ~ " kWh)" if report.peak_day else "N/A" }}</div>
+      </div>
+    </div>
+    <div class="chart-box-sm">
+      <canvas id="reportCategoryChart"></canvas>
+    </div>
+  </div>
+</section>
+
+<!-- Daily Trend Chart inside Report -->
+<section class="glass-card card-pad" style="margin-bottom:1.25rem;">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Daily Consumption Profile — {{ report.month_label }}</h2>
+      <div class="xs text-muted">
+        Lowest Day: {{ report.low_day.date ~ " (" ~ report.low_day.kwh ~ " kWh)" if report.low_day else "N/A" }}
+      </div>
+    </div>
+  </div>
+  <div class="chart-box-sm">
+    <canvas id="reportDailyChart"></canvas>
+  </div>
+</section>
+
+<!-- Appliance Breakdown Table -->
+<section class="glass-card card-pad">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Appliance-by-Appliance Monthly Breakdown</h2>
+      <div class="xs text-muted">Sorted by energy impact</div>
+    </div>
+  </div>
+
+  {% if report.appliances %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Appliance</th>
+            <th>Category</th>
+            <th>Room</th>
+            <th>Rated W</th>
+            <th>Total Hours</th>
+            <th>Total kWh</th>
+            <th>Share</th>
+            <th>Energy Cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for a in report.appliances %}
+            <tr>
+              <td class="fw-600">{{ a.name }}</td>
+              <td><span class="badge badge-blue">{{ a.category }}</span></td>
+              <td class="text-secondary">{{ a.room }}</td>
+              <td class="mono">{{ a.wattage }} W</td>
+              <td class="mono">{{ "%.1f"|format(a.hours) }} hrs</td>
+              <td class="mono text-cyan fw-600">{{ "%.2f"|format(a.kwh) }} kWh</td>
+              <td class="mono">{{ a.share_pct }}%</td>
+              <td class="mono text-green fw-600">{{ report.symbol }}{{ "%.2f"|format(a.energy_cost) }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="small text-secondary" style="text-align:center; padding:1.5rem 0;">
+      No usage records recorded for {{ report.month_label }}.
+    </p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.WATTWISE_REPORT = {{ {
+    "symbol": report.symbol,
+    "categories": report.categories,
+    "daily": report.daily_series
+  }|tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/reports.js') }}"></script>
+{% endblock %}

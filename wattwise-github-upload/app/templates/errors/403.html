@@ -1,0 +1,12 @@
+{% extends "base_public.html" %}
+{% block title %}403 Forbidden — WattWise{% endblock %}
+{% block content %}
+<div class="auth-wrapper">
+  <div class="glass-card auth-card" style="text-align:center;">
+    <span class="badge badge-rose">Error 403</span>
+    <h1 style="margin:1rem 0 0.6rem;">Session or Permission Error</h1>
+    <p class="text-secondary">{{ message or "Your security token expired or access was denied. Please refresh and try again." }}</p>
+    <a href="{{ url_for('dashboard.index') if g.user else url_for('auth.login') }}" class="btn btn-primary" style="margin-top:1rem;">Go Back</a>
+  </div>
+</div>
+{% endblock %}

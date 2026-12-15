@@ -1,0 +1,57 @@
+{% extends "base_public.html" %}
+{% block title %}Log In — WattWise{% endblock %}
+
+{% block content %}
+<div class="auth-wrapper">
+  <div class="glass-card auth-card">
+    <div style="text-align:center; margin-bottom:1.6rem;">
+      <span class="badge badge-cyan">SECURE ACCESS</span>
+      <h1 style="margin:0.75rem 0 0.35rem; font-size:1.65rem;">Welcome back to WattWise</h1>
+      <p class="small text-secondary" style="margin:0;">Sign in to monitor appliances, daily kWh, and monthly bills.</p>
+    </div>
+
+    <form action="{{ url_for('auth.login') }}" method="POST" class="form-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if request.args.get('next') %}
+        <input type="hidden" name="next" value="{{ request.args.get('next') }}">
+      {% endif %}
+
+      <div class="form-group">
+        <label class="form-label" for="email">Email Address</label>
+        <input type="email" id="email" name="email" class="form-control" value="{{ email }}" placeholder="you@example.com" required autofocus>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="password">Password</label>
+        <input type="password" id="password" name="password" class="form-control" placeholder="Enter your password" required>
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" name="remember" checked>
+        <span>Keep me signed in for 7 days</span>
+      </label>
+
+      <button type="submit" class="btn btn-primary btn-block">Sign In to Dashboard</button>
+    </form>
+
+    <!-- One-Click Demo Login -->
+    <div class="demo-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+        <div>
+          <div class="small fw-600 text-cyan">Explore Live Demo Account</div>
+          <div class="xs text-secondary mono">{{ demo_email }} / {{ demo_password }}</div>
+        </div>
+        <form action="{{ url_for('auth.demo_login') }}" method="POST">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-secondary btn-sm">1-Click Demo Login</button>
+        </form>
+      </div>
+    </div>
+
+    <p class="small text-secondary" style="text-align:center; margin:1.4rem 0 0;">
+      New to WattWise?
+      <a href="{{ url_for('auth.register') }}" class="text-cyan fw-600">Create a free account</a>
+    </p>
+  </div>
+</div>
+{% endblock %}

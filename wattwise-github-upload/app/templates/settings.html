@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% block title %}Settings & Tariffs — WattWise{% endblock %}
+{% block page_title %}Tariffs & Budget Settings{% endblock %}
+{% block page_subtitle %}Configure electricity utility rates, fixed fees, taxes, and monthly targets{% endblock %}
+
+{% block topbar_actions %}
+  <button type="button" class="btn btn-primary btn-sm" onclick="openModal('addTariffModal')">+ Add Tariff Plan</button>
+{% endblock %}
+
+{% block content %}
+<section class="split-2" style="margin-bottom:1.35rem;">
+  <!-- Monthly Budget Targets -->
+  <div class="glass-card card-pad">
+    <h2 class="card-title" style="margin-bottom:0.35rem;">Monthly Energy & Cost Budgets</h2>
+    <p class="xs text-muted" style="margin:0 0 1.1rem;">Used for dashboard progress gauges and daily pace target lines.</p>
+
+    <form action="{{ url_for('settings.update_budget') }}" method="POST" class="form-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="budgetKwh">Monthly Target (kWh)</label>
+          <input type="number" id="budgetKwh" name="monthly_budget_kwh" class="form-control" step="1" min="10" value="{{ "%.0f"|format(g.user.monthly_budget_kwh) }}" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="budgetAmt">Monthly Bill Target ({{ symbol }})</label>
+          <input type="number" id="budgetAmt" name="monthly_budget_amount" class="form-control" step="1" min="1" value="{{ "%.0f"|format(g.user.monthly_budget_amount) }}" required>
+        </div>
+      </div>
+      <div>
+        <button type="submit" class="btn btn-primary">Save Budget Targets</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Sample Data Helper -->
+  <div class="glass-card card-pad">
+    <h2 class="card-title" style="margin-bottom:0.35rem;">Quick Sample Data Setup</h2>
+    <p class="xs text-muted" style="margin:0 0 1.1rem;">
+      Populate 10 realistic household appliances and 6 months of daily consumption history if your account is currently empty.
+    </p>
+    <form action="{{ url_for('settings.seed_sample_for_me') }}" method="POST">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-secondary">Load Sample Appliances & History</button>
+    </form>
+  </div>
+</section>
+
+<!-- Tariff Plans List -->
+<section class="glass-card card-pad">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Configured Electricity Tariffs</h2>
+      <div class="xs text-muted">Only one tariff plan is active at a time; activating a plan recalculates current-month record estimates.</div>
+    </div>
+    <button type="button" class="btn btn-primary btn-sm" onclick="openModal('addTariffModal')">+ New Tariff</button>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Plan Name</th>
+          <th>Rate / kWh</th>
+          <th>Fixed Charge</th>
+          <th>Tax %</th>
+          <th>Effective From</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tariffs %}
+          {% set tsym = currency_symbol(t.currency) %}
+          <tr>
+            <td class="fw-600">{{ t.name }}</td>
+            <td class="mono text-cyan">{{ tsym }}{{ "%.4f"|format(t.rate_per_kwh) }}</td>
+            <td class="mono">{{ tsym }}{{ "%.2f"|format(t.fixed_monthly_charge) }}</td>
+            <td class="mono">{{ "%.2f"|format(t.tax_percent) }}%</td>
+            <td class="mono small text-secondary">{{ t.effective_from.strftime('%Y-%m-%d') }}</td>
+            <td>
+              {% if t.is_active %}
+                <span class="badge badge-green">Active Plan</span>
+              {% else %}
+                <span class="badge">Inactive</span>
+              {% endif %}
+            </td>
+            <td>
+              <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+                {% if not t.is_active %}
+                  <form action="{{ url_for('settings.activate_tariff', tariff_id=t.id) }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-primary btn-sm">Activate</button>
+                  </form>
+                {% endif %}
+                <button type="button" class="btn btn-secondary btn-sm"
+                        onclick='openEditTariffModal({{ {
+                          "id": t.id,
+                          "name": t.name,
+                          "rate_per_kwh": t.rate_per_kwh|float,
+                          "fixed_monthly_charge": t.fixed_monthly_charge|float,
+                          "tax_percent": t.tax_percent|float,
+                          "currency": t.currency,
+                          "effective_from": t.effective_from.isoformat()
+                        }|tojson }})'>Edit</button>
+                <form action="{{ url_for('settings.delete_tariff', tariff_id=t.id) }}" method="POST" onsubmit="return confirm('Delete this tariff plan?')">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Add Tariff Modal -->
+<div class="modal-overlay" id="addTariffModal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 style="margin:0;">Add Electricity Tariff Plan</h3>
+      <button type="button" class="modal-close" onclick="closeModal('addTariffModal')">✕</button>
+    </div>
+    <form action="{{ url_for('settings.add_tariff') }}" method="POST" class="form-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label class="form-label">Plan Name</label>
+        <input type="text" name="name" class="form-control" placeholder="e.g. Time-of-Use Off-Peak" required>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label">Rate per kWh</label>
+          <input type="number" name="rate_per_kwh" class="form-control" step="0.0001" min="0" value="0.1800" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Currency</label>
+          <select name="currency" class="form-select">
+            {% for code, sym in currencies.items() %}
+              <option value="{{ code }}" {% if g.user.currency == code %}selected{% endif %}>{{ code }} ({{ sym }})</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label">Fixed Monthly Charge</label>
+          <input type="number" name="fixed_monthly_charge" class="form-control" step="0.01" min="0" value="10.00">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Tax (%)</label>
+          <input type="number" name="tax_percent" class="form-control" step="0.1" min="0" max="100" value="5.0">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Effective From</label>
+        <input type="date" name="effective_from" class="form-control" value="{{ today_iso }}">
+      </div>
+      <label class="checkbox-row">
+        <input type="checkbox" name="is_active" checked>
+        <span>Set as active billing tariff immediately</span>
+      </label>
+      <div style="display:flex; justify-content:flex-end; gap:0.75rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('addTariffModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Tariff</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Tariff Modal -->
+<div class="modal-overlay" id="editTariffModal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 style="margin:0;">Edit Tariff Plan</h3>
+      <button type="button" class="modal-close" onclick="closeModal('editTariffModal')">✕</button>
+    </div>
+    <form id="editTariffForm" method="POST" class="form-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label class="form-label">Plan Name</label>
+        <input type="text" id="editTariffName" name="name" class="form-control" required>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label">Rate per kWh</label>
+          <input type="number" id="editTariffRate" name="rate_per_kwh" class="form-control" step="0.0001" min="0" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Currency</label>
+          <select id="editTariffCurr" name="currency" class="form-select">
+            {% for code, sym in currencies.items() %}
+              <option value="{{ code }}">{{ code }} ({{ sym }})</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label">Fixed Monthly Charge</label>
+          <input type="number" id="editTariffFixed" name="fixed_monthly_charge" class="form-control" step="0.01" min="0">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Tax (%)</label>
+          <input type="number" id="editTariffTax" name="tax_percent" class="form-control" step="0.1" min="0" max="100">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Effective From</label>
+        <input type="date" id="editTariffDate" name="effective_from" class="form-control">
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:0.75rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('editTariffModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Update Tariff</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function openEditTariffModal(t) {
+    document.getElementById("editTariffForm").action = `/settings/tariff/${t.id}/edit`;
+    document.getElementById("editTariffName").value = t.name;
+    document.getElementById("editTariffRate").value = t.rate_per_kwh;
+    document.getElementById("editTariffCurr").value = t.currency;
+    document.getElementById("editTariffFixed").value = t.fixed_monthly_charge;
+    document.getElementById("editTariffTax").value = t.tax_percent;
+    document.getElementById("editTariffDate").value = t.effective_from;
+    openModal("editTariffModal");
+  }
+</script>
+{% endblock %}
